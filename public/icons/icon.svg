@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="PearlBoda">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="0.55" stop-color="#a855f7"/>
+      <stop offset="1" stop-color="#ec4899"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.2" cy="0.12" r="0.9">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#2b0a4d" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <g filter="url(#soft)">
+    <path fill="#ffffff" fill-rule="evenodd"
+      d="M164 398V118h136c58 0 104 42 104 96s-46 96-104 96h-56v88h-80zm80-166h52c17 0 30-12 30-28s-13-28-30-28h-52v56z"/>
+    <circle cx="322" cy="214" r="21" fill="#22d3ee"/>
+  </g>
+  <rect x="164" y="424" width="196" height="14" rx="7" fill="#22d3ee" opacity="0.9"/>
+</svg>

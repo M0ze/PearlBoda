@@ -1,4 +1,9 @@
-# PearlBoda
+# PearlBoda (archived legacy version)
+
+> **Archived.** This is the pre-React implementation, kept for reference only. It is not
+> built, tested or deployed. The current app lives in [`../src`](../src) and
+> [`../server`](../server). City names in this folder are misspelled ("Hioma",
+> "Fortportal") and are left as-is for historical accuracy.
 
 A simple web application for ordering boda boda rides in Hioma, Kampala, and Fortportal cities in Uganda.
 
