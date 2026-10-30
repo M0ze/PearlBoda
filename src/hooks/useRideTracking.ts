@@ -23,6 +23,16 @@ export function useRideTracking(token: string): RideTracking {
 
   const load = useCallback(async () => {
     try {
+      if (/^\d+$/.test(token)) {
+        try {
+          const result = await api.getRide(Number(token));
+          setRide(result.ride);
+          setError(null);
+          return;
+        } catch {
+          // Fall through to trackRide
+        }
+      }
       const result = await api.trackRide(token);
       setRide(result.ride);
       setError(null);
@@ -53,12 +63,41 @@ export function useRideTracking(token: string): RideTracking {
     socket.on('disconnect', () => setConnected(false));
     socket.on('connect_error', () => setConnected(false));
 
-    socket.on('ride_accepted', (next: Ride) => setRide((current) => (current?.id === next.id ? next : current)));
-    socket.on('ride_status', (next: Ride) => setRide((current) => (current?.id === next.id ? next : current)));
-    socket.on('location_update', (payload: { rideId: number; location: { lat: number; lng: number; updatedAt: string } }) => {
-      setRide((current) => (current && current.id === payload.rideId
-        ? { ...current, last_location: { ...payload.location, ageSeconds: 0 } }
-        : current));
+    // Realtime payloads may omit the PIN after the handshake; keep what the
+    // passenger already has rather than blanking the card mid-trip.
+    const mergeRide = (next: Ride) => setRide((current) => {
+      if (!current || current.id !== next.id) return current;
+      return {
+        ...current,
+        ...next,
+        pin_code: next.pin_code ?? current.pin_code,
+        pickup_notes: next.pickup_notes ?? current.pickup_notes,
+      };
+    });
+    socket.on('ride_accepted', mergeRide);
+    socket.on('ride_status', mergeRide);
+    socket.on('ride_arrived', mergeRide);
+    socket.on('location_update', (payload: {
+      rideId: number;
+      location: { lat: number; lng: number; accuracy?: number | null; updatedAt: string };
+      navigation?: { target: 'pickup' | 'dropoff'; distance_km: number; eta_minutes: number } | null;
+    }) => {
+      setRide((current) => {
+        if (!current || current.id !== payload.rideId) return current;
+        const next: Ride = {
+          ...current,
+          last_location: { ...payload.location, ageSeconds: 0, stale: false },
+        };
+        if (payload.navigation?.target === 'pickup') {
+          next.pickup_distance_km = payload.navigation.distance_km;
+          next.pickup_eta_minutes = payload.navigation.eta_minutes;
+        }
+        if (payload.navigation?.target === 'dropoff') {
+          next.dropoff_distance_km = payload.navigation.distance_km;
+          next.dropoff_eta_minutes = payload.navigation.eta_minutes;
+        }
+        return next;
+      });
     });
 
     return () => {

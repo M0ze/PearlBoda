@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowRight, LoaderCircle, MapPin, Navigation, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { ApiError, api } from '../lib/api';
 import { isValidUgandanMobile, normalizePhone } from '../lib/phone';
@@ -181,6 +182,12 @@ export function BookingForm({ cities, city, onCityChange, onCreated, whatsappNum
           <span>{error}</span>
         </div>
       )}
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.8rem' }}>
+        <Link to="/book" style={{ fontSize: '0.72rem', color: '#22d3ee', textDecoration: 'underline' }}>
+          Want interactive map & nearby bodas? Open Rider Finder →
+        </Link>
+      </div>
 
       <button className="button button-primary button-full" type="submit" disabled={submitting}>
         {submitting ? <><LoaderCircle className="spin" size={18} /> Sending request…</> : <>Find my rider <ArrowRight size={18} /></>}

@@ -10,8 +10,39 @@ import {
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BookingForm } from './BookingForm';
 import type { City, CreatedRide } from '../lib/types';
+
+/**
+ * Reveal-on-scroll: sections normally start at opacity 0 and fade in as they
+ * enter the viewport on desktop. If the IntersectionObserver API is missing
+ * (very old browsers or a non-browser environment) the effect is a no-op and
+ * the sections simply render fully visible.
+ */
+function useRevealOnScroll() {
+  useEffect(() => {
+    const revealElements = document.querySelectorAll<HTMLElement>('[class*="reveal"]');
+    if (typeof IntersectionObserver === 'undefined') {
+      revealElements.forEach((el) => el.classList.add('is-visible'));
+      return () => undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: '0px 0px -24px 0px', threshold: 0.08 }
+    );
+    revealElements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+}
 
 interface LandingProps {
   cities: City[];
@@ -24,6 +55,8 @@ interface LandingProps {
 export function Landing({ cities, city, onCityChange, onCreated, whatsappNumber }: LandingProps) {
   const [finePointer, setFinePointer] = useState(false);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
+
+  useRevealOnScroll();
 
   useEffect(() => {
     const query = window.matchMedia('(pointer: fine)');
@@ -57,7 +90,7 @@ export function Landing({ cities, city, onCityChange, onCreated, whatsappNumber 
               the fare — PearlBoda takes no commission.
             </p>
             <div className="hero-actions">
-              <a href="#book" className="button button-primary">Get a ride <ArrowRight size={18} /></a>
+              <Link to="/book" className="button button-primary">Find a Boda <ArrowRight size={18} /></Link>
               <a href="#how-it-works" className="button button-ghost">See how it works <ChevronDown size={17} /></a>
             </div>
             <div className="trust-row">
@@ -158,7 +191,7 @@ export function Landing({ cities, city, onCityChange, onCreated, whatsappNumber 
             We open a city when there are enough riders to answer requests. Kampala, Hoima and
             Fort Portal are live for the pilot.
           </p>
-          <a href="#book" className="text-link">Request in {city} <ArrowRight size={17} /></a>
+          <Link to="/book" className="text-link">Find a Boda in {city} <ArrowRight size={17} /></Link>
         </div>
         <div className="city-map reveal">
           <div className="map-grid" />

@@ -1,7 +1,7 @@
 {
   "name": "pearlboda",
   "version": "1.0.0",
-  "description": "Boda boda ride ordering web app for Hioma, Kampala and Fortportal cities in Uganda",
+  "description": "Boda boda ride ordering web app for Hoima, Kampala and Fort Portal cities in Uganda",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

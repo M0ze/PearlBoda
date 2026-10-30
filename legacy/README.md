@@ -2,14 +2,14 @@
 
 > **Archived.** This is the pre-React implementation, kept for reference only. It is not
 > built, tested or deployed. The current app lives in [`../src`](../src) and
-> [`../server`](../server). City names in this folder are misspelled ("Hioma",
-> "Fortportal") and are left as-is for historical accuracy.
+> [`../server`](../server). City names in this folder are misspelled ("Hoima",
+> "Fort Portal") and are left as-is for historical accuracy.
 
-A simple web application for ordering boda boda rides in Hioma, Kampala, and Fortportal cities in Uganda.
+A simple web application for ordering boda boda rides in Hoima, Kampala, and Fort Portal cities in Uganda.
 
 ## Features
 
-- View available cities (Hioma, Kampala, Fortportal)
+- View available cities (Hoima, Kampala, Fort Portal)
 - Submit ride order with passenger name, phone, pickup/drop-off locations, and desired time
 - Stores ride requests in a SQLite database
 - Responsive mobile-friendly UI

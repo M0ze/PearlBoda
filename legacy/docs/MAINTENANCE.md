@@ -40,7 +40,7 @@ Typography: **Poppins** (headlines), **Inter** (body) via Google Fonts.
 All 3D models are **procedural** (built from Three.js primitives) — no external GLTF/OBJ files to maintain.
 
 - **Landing hero**: Stylized motorcycle, road plane, floating particles
-- **About hero**: Connected city nodes (Hioma, Kampala, Fort Portal)
+- **About hero**: Connected city nodes (Hoima, Kampala, Fort Portal)
 - **Order preview**: Grid map with location pins and rotating bike icon
 
 To replace with external models later, load via `THREE.GLTFLoader` and swap the `createMotorcycle()` function in `landing.js`.

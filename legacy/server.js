@@ -140,7 +140,7 @@ app.post('/api/auth/login', (req, res) => {
 
 // API Routes - Rides
 app.get('/api/cities', (req, res) => {
-  const cities = ['Hioma', 'Kampala', 'Fortportal'];
+  const cities = ['Hoima', 'Kampala', 'Fort Portal'];
   res.json(cities);
 });
 

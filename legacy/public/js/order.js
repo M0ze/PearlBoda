@@ -6,9 +6,9 @@
 
   const reduced = window.PearlBoda?.prefersReducedMotion ?? false;
   const CITY_COORDS = {
-    Hioma: { x: -2, y: 0, color: 0x2e7d32 },
+    Hoima: { x: -2, y: 0, color: 0x2e7d32 },
     Kampala: { x: 0, y: 0, color: 0xe65100 },
-    Fortportal: { x: 2, y: 0, color: 0x1565c0 }
+    'Fort Portal': { x: 2, y: 0, color: 0x1565c0 }
   };
 
   let currentStep = 1;
@@ -260,7 +260,7 @@
     fetch('/api/cities')
       .then(r => r.json())
       .then(populate)
-      .catch(() => populate(['Hioma', 'Kampala', 'Fortportal']));
+      .catch(() => populate(['Hoima', 'Kampala', 'Fort Portal']));
   }
 
   function initSocket() {

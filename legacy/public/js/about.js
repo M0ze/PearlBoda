@@ -22,7 +22,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     const cities = [
-      { name: 'Hioma', pos: [-3, 1, 0], color: 0x2e7d32 },
+      { name: 'Hoima', pos: [-3, 1, 0], color: 0x2e7d32 },
       { name: 'Kampala', pos: [0, -0.5, 0], color: 0xe65100 },
       { name: 'Fort Portal', pos: [3, 0.5, 0], color: 0x1565c0 }
     ];

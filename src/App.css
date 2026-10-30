@@ -259,3 +259,55 @@ section[id] { scroll-margin-top: 96px; }
 .light-mode .pin-0 { color:#2b2735; }
 .light-mode .city-pin { color:#a21caf; }
 .light-mode .city-pin svg { filter:drop-shadow(0 0 6px rgba(236,72,153,.55)); }
+
+/* ------------------------------------------------------------------ */
+/* Locate each other: meeting PIN, arrival, live ETA                   */
+/* ------------------------------------------------------------------ */
+
+.handshake-card { margin-bottom: 1rem; padding: 1.15rem 1.25rem; border: 1px solid rgba(251,191,36,.45); border-radius: 20px; background: linear-gradient(150deg, rgba(251,191,36,.10), rgba(124,58,237,.10)); box-shadow: 0 0 32px rgba(251,191,36,.08); }
+.handshake-card.is-arrived { border-color: rgba(52,211,153,.55); background: linear-gradient(150deg, rgba(52,211,153,.12), rgba(6,182,212,.08)); box-shadow: 0 0 36px rgba(52,211,153,.14); }
+.handshake-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.pin-display { display: flex; gap: .5rem; margin: .8rem 0 .7rem; }
+.pin-display span { display: grid; place-items: center; width: 52px; height: 62px; border-radius: 14px; border: 1px solid rgba(251,191,36,.5); background: rgba(8,7,13,.55); color: #fde68a; font: 700 2rem/1 var(--font-mono); letter-spacing: .02em; }
+.handshake-card.is-arrived .pin-display span { border-color: rgba(52,211,153,.55); color: #a7f3d0; }
+.handshake-copy { margin: 0 0 .9rem; color: var(--muted); font-size: .8rem; line-height: 1.55; }
+.handshake-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.arrived-banner { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; padding: .8rem 1rem; border-radius: 14px; border: 1px solid rgba(52,211,153,.5); background: rgba(52,211,153,.12); color: #d1fae5; font-size: .82rem; }
+.arrived-banner .pulse-dot { background: #34d399; box-shadow: 0 0 12px #34d399; }
+.eta-strip { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; margin-bottom: 1rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: .75rem; color: var(--muted); }
+.eta-strip strong { color: var(--white); font-size: .95rem; }
+.eta-live { margin-left: auto; font: 10px var(--font-mono); color: #86efac; }
+.eta-strip.is-stale { border-color: rgba(251,191,36,.4); }
+.eta-strip.is-stale .eta-live { color: #fcd34d; }
+
+.rider-note { display: flex; align-items: flex-start; gap: .55rem; margin: .8rem 0 0; padding: .65rem .75rem; border-radius: 12px; border: 1px dashed rgba(251,191,36,.45); background: rgba(251,191,36,.07); color: #fde68a; font-size: .78rem; line-height: 1.5; }
+.rider-note svg { flex: none; margin-top: 2px; }
+.pin-input-row { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; flex-wrap: wrap; }
+.pin-input { width: 132px; height: 50px; padding: 0 .8rem; border: 1px solid rgba(251,191,36,.5); border-radius: 12px; background: rgba(0,0,0,.25); color: #fde68a; font: 700 1.35rem var(--font-mono); letter-spacing: .5rem; text-align: center; }
+.pin-input::placeholder { color: rgba(253,230,138,.35); letter-spacing: .3rem; }
+.pin-input:focus { outline: none; border-color: #facc15; box-shadow: 0 0 0 3px rgba(250,204,21,.15); }
+.pin-error { color: #fca5a5; font-size: .72rem; font-weight: 600; width: 100%; }
+.navigate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: .7rem; }
+@media (max-width: 520px) { .navigate-grid { grid-template-columns: 1fr; } .pin-display span { width: 44px; height: 54px; font-size: 1.65rem; } }
+
+/* ------------------------------------------------------------------ */
+/* Leaflet / OpenStreetMap                                            */
+/* ------------------------------------------------------------------ */
+
+.pb-map { position: relative; width: 100%; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #e9e7e1; }
+.pb-map-canvas { position: absolute; inset: 0; z-index: 0; }
+.pb-map-controls { position: absolute; top: .6rem; right: .6rem; z-index: 800; display: flex; flex-direction: column; gap: .35rem; }
+.pb-map-controls button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; border: 1px solid rgba(21,18,29,.16); background: rgba(255,255,255,.94); color: #2b2735; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.16); }
+.pb-map-controls button:hover { background: #fff; }
+.pb-map-badge { position: absolute; left: .55rem; bottom: .55rem; z-index: 800; display: flex; align-items: center; gap: .3rem; padding: .22rem .5rem; border-radius: 6px; background: rgba(255,255,255,.9); color: #4b4658; font: 9px var(--font-mono); letter-spacing: .04em; }
+.pb-map-hint { position: absolute; left: 50%; top: .7rem; transform: translateX(-50%); z-index: 800; padding: .35rem .7rem; border-radius: 999px; background: rgba(17,16,24,.92); color: #fff; font-size: .68rem; font-weight: 700; white-space: nowrap; }
+.pb-map-icon { background: none !important; border: 0 !important; display: grid; place-items: center; }
+.pb-map-pin { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,.35); font: 800 12px var(--font-sans); }
+.pb-map-pin--pickup { background: #059669; }
+.pb-map-pin--destination { background: #e11d48; }
+.pb-map-pin--rider { width: 16px; height: 16px; border-width: 2px; background: #06b6d4; }
+.pb-map-pin--driver { width: 26px; height: 26px; background: #7c3aed; font-size: 10px; animation: map-pulse 2s ease-out infinite; }
+@keyframes map-pulse { 0% { box-shadow: 0 0 0 0 rgba(124,58,237,.55); } 70% { box-shadow: 0 0 0 12px rgba(124,58,237,0); } 100% { box-shadow: 0 0 0 0 rgba(124,58,237,0); } }
+.leaflet-container { font-family: var(--font-sans); }
+.leaflet-control-attribution { font-size: 9px !important; background: rgba(255,255,255,.82) !important; }
+.leaflet-tooltip { font-family: var(--font-sans); font-size: 11px; font-weight: 700; border-radius: 8px; border: 0; box-shadow: 0 4px 14px rgba(0,0,0,.2); }

@@ -23,29 +23,77 @@ What is implemented and verified today:
 
 | Area | Working now |
 | --- | --- |
-| Passenger | Book by city + landmark + destination, phone number, live ride status page, cancel, share-trip link, call the assigned rider |
-| Rider | Account sign-up/sign-in, live request queue over WebSockets, accept (one active ride at a time), start/complete/cancel, call the passenger, GPS sharing during the trip |
-| Realtime | Authenticated Socket.IO rooms; server decides which rides a socket may watch |
+| Passenger | Book by city + landmark + map pin + note, live ride status with ETA, meeting PIN, arrival alert, cancel, share-trip link, call the assigned rider |
+| Rider | Account sign-up/sign-in, live request queue over WebSockets, accept (one active ride at a time), pickup notes + distance/ETA, navigate, "I'm at the pickup", PIN start, complete/cancel, GPS sharing |
+| Realtime | Authenticated Socket.IO rooms; server decides which rides a socket may watch; 8-second GPS pings with accuracy and staleness |
 | Privacy | Passenger numbers are not broadcast to the rider queue; riders see them only after accepting |
 | PWA | Installable on Android/desktop, offline app shell, manifest + icons + service worker |
-| Ops | Rate limiting, security headers, health check, API test suite (26 tests), Netlify config |
+| Maps | Leaflet + OpenStreetMap with real streets, pins and route preview — no API key or billing |
+| Ops | Rate limiting, security headers, health check, 38 API/socket tests, Netlify config |
 
 Deliberately **not** built yet:
 
-- Map picker / route distance (bookings use landmarks today; the cities map is illustrative)
-- Payments (cash is direct; mobile money is not integrated)
+- Push notifications when the app is closed (arrival is in-app + vibration today)
+- Background GPS: the rider's tab must stay open; wake lock helps, a native app would not need it
+- SOS dispatch to a responder, payments (cash is direct), Luganda UI
 - Rider identity verification workflow (accounts are marked `Verification pending`)
-- Ride PIN, SOS dispatch, push notifications, Luganda UI
 - Postgres (SQLite is used for development and a single-instance pilot)
 - Admin moderation tools
 
 ---
 
+## How riders and passengers find each other
+
+The hard part of a boda ride is not the route — it is the last 200 metres ("I'm at the
+fuel station, where are you?"). PearlBoda treats locating as a handshake, not a dot on a
+map.
+
+**Passenger**
+
+- Pickup is a **landmark plus a pin**, and a note in the passenger's own words ("blue gate
+  behind the stage"). GPS is one tap away and the app names the nearest stage, so the
+  pickup reads like a Ugandan would say it.
+- Accuracy is shown (`±18 m`). A pin without a landmark is a guess, so both are captured.
+- Once a rider accepts, the passenger sees **live distance and ETA** to the pickup, then to
+  the destination during the trip. If the GPS stops, the app says "last seen 1m ago" and
+  offers a call — it never pretends a stale dot is live.
+- A **4-digit meeting PIN** appears on the passenger's screen. Reading it to the rider is
+  what starts the trip, so the right passenger gets on the right boda.
+- When the rider taps "I'm at the pickup", the passenger gets an in-app banner, a vibration
+  and a changed tab title, plus a WhatsApp button that sends the exact spot.
+
+**Rider**
+
+- The request queue shows a **250 m area**, the first name and the landmark — not a
+  stranger's exact gate, phone number or notes.
+- After accepting, the rider gets the exact pin, the note, distance/ETA, and one-tap
+  **Navigation** to the pickup (handed to Google Maps: nobody should read a web map while
+  riding). They can mark **"I'm at the pickup"** and then enter the passenger's PIN.
+- While assigned, the rider's position is sent every 8 seconds with accuracy, and a
+  **screen wake lock** is requested so a locked phone does not silently stop the GPS.
+- Going online asks for one fix, so "3 riders nearby" means three real riders, never
+  invented ones.
+
+**Privacy rules**
+
+- Exact pickup, notes and phone number are withheld until a rider accepts.
+- Tracking tokens are capability URLs; the rider queue never sees them.
+- A PIN is never returned to the rider's API responses; they have to be told it.
+- Location is shared only during `accepted` / `in_progress`.
+
+**Known limits**
+
+- A PWA cannot track GPS with the screen off. Wake lock mitigates it; if the rider locks
+  their phone, the passenger sees "last seen" and a call button.
+- Push notifications when the app is fully closed are not implemented yet.
+- Tiles come from OpenStreetMap's public tile server — fine for a pilot, move to MapTiler
+  or self-hosted tiles before scale.
+
 ## Architecture
 
 ```
 src/                 React 19 + TypeScript + Vite passenger/rider PWA
-  components/        Landing, BookingForm, RideTracker, RiderBoard
+  components/        Find-a-boda, RiderFinder, dashboards, live map, ride tracker
   hooks/             useRideTracking (polling + Socket.IO)
   lib/               API client, phone normalisation, formatting, socket factory
 server/              Express 4 + Socket.IO + SQLite API
@@ -55,6 +103,8 @@ public/              PWA icons and favicon
 legacy/              archived pre-React version (kept for reference, not built)
 ```
 
+- **Map:** Leaflet + OpenStreetMap tiles (free, no key). Turn-by-turn is handed to Google
+  Maps via deep links.
 - **Frontend:** Netlify (static, free tier) or any static host.
 - **API:** any Node 20+ host with a persistent disk (Fly.io, a €4 VPS, Railway). Netlify
   *cannot* run this API — it needs a long-lived WebSocket server and a writable database.
@@ -178,12 +228,13 @@ SQLite file on a mounted volume — ephemeral free tiers will silently wipe your
 npm run build                 # type-check + production build
 npm run lint                  # oxlint
 
-cd server && npm test         # 26 API + socket authorisation tests
+cd server && npm test         # 38 API + socket + locate tests
 ```
 
 The suite covers phone normalisation, auth, ride privacy (including token scoping and
 enumeration), socket authorisation, the one-active-ride rule, accept races, the status
-state machine, cancellation, location authorisation and range validation.
+state machine, cancellation, location authorisation, GPS accuracy/staleness, the PIN
+handshake, arrival, and that the rider queue never receives pins, notes or exact gates.
 
 ---
 
@@ -198,6 +249,10 @@ state machine, cancellation, location authorisation and range validation.
   live ride links.
 - **Phone numbers are scoped.** The rider queue sees a first name and landmarks, never a
   number. The passenger sees the rider's number only after acceptance.
+- **The pickup is approximate until accepted.** Queued requests carry a 250 m area, not the
+  exact gate; notes are withheld until a rider claims the ride.
+- **Starting a trip requires the passenger's PIN.** Five wrong attempts lock the attempt and
+  the rider must ask the passenger again.
 - **Rate limits** on auth, ride creation and location updates; per-phone throttle on guest
   bookings.
 - **Passwords** are bcrypt-hashed (cost 12) and capped at 72 bytes; login errors do not
