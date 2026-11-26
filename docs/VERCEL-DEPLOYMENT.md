@@ -136,12 +136,14 @@ the service role only server-side.
 
 ## 5. Deployment runbook (what you need to do)
 
-1. **Database.** Create a new Supabase project *for PearlBoda* (do not reuse the
-   Ddeni/YoutSoundKing database). In SQL editor, paste
-   `server/schema.postgres.sql`. Copy the connection string (Session mode,
-   port 6543 for pooled connections).
-2. **GitHub.** Push this branch. `gh` is authenticated as `M0ze`; nothing has
-   been pushed yet in this pass. Vercel imports `M0ze/PearlBoda`.
+1. **Database.** Create a Postgres project *for PearlBoda* (do not reuse the
+   Ddeni/YoutSoundKing database). Supabase's free tier allows only two active
+   projects per user across orgs — if both are taken, use Neon instead. Paste
+   `server/schema.postgres.sql` into the provider's SQL editor. A Neon project
+   was created for this deployment; its `DATABASE_URL` is stored outside the
+   repo at `~/.config/pearlboda/deploy.env`.
+2. **GitHub.** Already pushed to `M0ze/PearlBoda` on `feature/init-nextjs`;
+   Vercel can import that repo/branch.
 3. **Vercel.** New Project → Import repo. Framework preset Vite. Build
    `npm run build`, output `dist`. `vercel.json` already sets rewrites/headers.
    Enable Fluid compute (default for projects created after 2025-04-23).
@@ -176,7 +178,8 @@ Applied:
   so booking never breaks.
 - **Pooled Postgres:** `max: 5` connections per function instance with idle
   timeout; one pool per warm instance, not one connection per request.
-- **DDL advisory lock:** safe concurrent cold starts.
+- **Transaction-scoped DDL lock:** safe concurrent cold starts even behind
+   Neon/PgBouncer, where session-level advisory locks are not reliable.
 - **Client reconnect resync:** rejoin the ride room on every `connect`, because
   Vercel will close sockets at max duration.
 - **WebSocket-only transport:** removes long-polling round trips and works with

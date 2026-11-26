@@ -209,10 +209,13 @@ const INDEXES = [
 async function initDb() {
   if (backend === 'postgres') {
     const schema = require('./schema.postgres');
-    // Two Vercel instances (or two test files) can boot at once. Serialise DDL.
+    // Two Vercel instances (or two test files) can boot at once. Use a
+    // transaction-scoped lock: Neon's pooler may route each statement to a
+    // different backend, so a session-level pg_advisory_lock is not safe.
     const client = await pool.connect();
     try {
-      await client.query('SELECT pg_advisory_lock(735711)');
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(735711)');
       await client.query(schema);
       for (const [table, column, definition] of SQLITE_UPGRADES) {
         const existing = await client.query(
@@ -220,11 +223,19 @@ async function initDb() {
           [table, column],
         );
         if (!existing.rows.length) {
-          await client.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+          try {
+            await client.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+          } catch (error) {
+            // Another instance may have added it between our check and ALTER.
+            if (error.code !== '42701') throw error;
+          }
         }
       }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
     } finally {
-      await client.query('SELECT pg_advisory_unlock(735711)');
       client.release();
     }
   } else {
