@@ -22,7 +22,7 @@ import {
 import { ApiError, api, getSession } from '../lib/api';
 import { formatUgx } from '../lib/format';
 import { isValidUgandanMobile, normalizePhone } from '../lib/phone';
-import type { City, CreatedRide, Landmark, NearbyRider } from '../lib/types';
+import type { City, CreatedRide, Landmark, NearbyRider, RoadRoute } from '../lib/types';
 import { PearlBodaMap, type LocationPoint } from './PearlBodaMap';
 
 function pointDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -74,6 +74,7 @@ export function RiderFinder({ cities, currentCity, onCityChange, whatsappNumber 
   const [distanceKm, setDistanceKm] = useState<number>(3.5);
   const [etaMinutes, setEtaMinutes] = useState<number>(12);
   const [fareEstimate, setFareEstimate] = useState<number>(5500);
+  const [roadRoute, setRoadRoute] = useState<RoadRoute | null>(null);
 
   // Booking status
   const [submitting, setSubmitting] = useState(false);
@@ -118,6 +119,24 @@ export function RiderFinder({ cities, currentCity, onCityChange, whatsappNumber 
       })
       .finally(() => setLoadingRiders(false));
   }, [currentCity, pickup?.lat, pickup?.lng]);
+
+  // Ask the API for real street geometry (cached server-side). The map draws
+  // the returned polyline and the fare uses the measured road distance.
+  useEffect(() => {
+    if (!pickup || !destination) {
+      setRoadRoute(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    api.roadRoute(pickup, destination)
+      .then((result) => {
+        setRoadRoute(result);
+        setDistanceKm(result.distance_km);
+        setEtaMinutes(result.eta_minutes);
+      })
+      .catch(() => { /* keep the map's local estimate if routing is down */ });
+    return () => controller.abort();
+  }, [pickup?.lat, pickup?.lng, destination?.lat, destination?.lng]);
 
   // Update Fare Estimate when distance changes
   useEffect(() => {
@@ -701,6 +720,7 @@ export function RiderFinder({ cities, currentCity, onCityChange, whatsappNumber 
               selectionMode={selectionMode}
               onSelectLocation={handleSelectFromMap}
               onRouteCalculated={handleRouteCalculated}
+              route={roadRoute}
               height="440px"
             />
 

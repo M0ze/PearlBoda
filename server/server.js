@@ -4,14 +4,13 @@ const bcrypt = require('bcryptjs');
 const cors = require('cors');
 const crypto = require('crypto');
 const express = require('express');
-const fs = require('fs');
 const helmet = require('helmet');
 const http = require('http');
 const jwt = require('jsonwebtoken');
-const path = require('path');
 const rateLimit = require('express-rate-limit');
-const sqlite3 = require('sqlite3').verbose();
 const { Server } = require('socket.io');
+const store = require('./store');
+const { SQL, dbRun, dbGet, dbAll } = store;
 
 /* ------------------------------------------------------------------------- */
 /* Configuration                                                             */
@@ -84,142 +83,8 @@ const allowedOrigins = (process.env.CORS_ORIGIN || defaultOrigins)
   .map((origin) => origin.trim())
   .filter(Boolean);
 
-const dbFile = process.env.DATABASE_PATH || path.join(__dirname, 'db', 'rides.db');
-
-/* ------------------------------------------------------------------------- */
-/* Database                                                                  */
-/* ------------------------------------------------------------------------- */
-
-if (dbFile !== ':memory:') fs.mkdirSync(path.dirname(dbFile), { recursive: true });
-const db = new sqlite3.Database(dbFile);
-db.configure('busyTimeout', 5000);
-
-function dbRun(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function onRun(error) {
-      if (error) return reject(error);
-      return resolve({ lastID: this.lastID, changes: this.changes });
-    });
-  });
-}
-
-function dbGet(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (error, row) => (error ? reject(error) : resolve(row)));
-  });
-}
-
-function dbAll(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (error, rows) => (error ? reject(error) : resolve(rows)));
-  });
-}
-
-function dbExec(sql) {
-  return new Promise((resolve, reject) => {
-    db.exec(sql, (error) => (error ? reject(error) : resolve()));
-  });
-}
-
-async function ensureColumn(table, column, definition) {
-  const columns = await dbAll(`PRAGMA table_info(${table})`);
-  if (!columns.some((entry) => entry.name === column)) {
-    await dbExec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-  }
-}
-
-async function initDb() {
-  await dbExec('PRAGMA journal_mode = WAL');
-  await dbExec('PRAGMA foreign_keys = ON');
-
-  await dbExec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      phone TEXT UNIQUE NOT NULL,
-      password TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('passenger', 'driver', 'admin')),
-      city TEXT,
-      vehicle_info TEXT,
-      verified INTEGER NOT NULL DEFAULT 0,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
-
-  await dbExec(`
-    CREATE TABLE IF NOT EXISTS rides (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      passenger_id INTEGER,
-      passenger_name TEXT NOT NULL,
-      phone TEXT NOT NULL,
-      pickup_city TEXT NOT NULL,
-      dropoff_city TEXT,
-      pickup_location TEXT NOT NULL,
-      dropoff_location TEXT,
-      ride_time TEXT NOT NULL,
-      driver_name TEXT,
-      driver_phone TEXT,
-      driver_id INTEGER,
-      status TEXT NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'accepted', 'in_progress', 'completed', 'cancelled')),
-      fare_estimate REAL,
-      distance_km REAL,
-      tracking_token_hash TEXT,
-      cancelled_by TEXT,
-      last_lat REAL,
-      last_lng REAL,
-      last_location_at TEXT,
-      accepted_at TEXT,
-      completed_at TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY(driver_id) REFERENCES users(id),
-      FOREIGN KEY(passenger_id) REFERENCES users(id)
-    )
-  `);
-
-  // Bring databases created by earlier versions up to date without losing rows.
-  await ensureColumn('users', 'verified', 'INTEGER NOT NULL DEFAULT 0');
-  await ensureColumn('users', 'is_online', 'INTEGER NOT NULL DEFAULT 0');
-  await ensureColumn('users', 'stage', 'TEXT');
-  await ensureColumn('users', 'rating', 'REAL NOT NULL DEFAULT 4.9');
-  await ensureColumn('users', 'total_trips', 'INTEGER NOT NULL DEFAULT 0');
-  await ensureColumn('users', 'current_lat', 'REAL');
-  await ensureColumn('users', 'current_lng', 'REAL');
-  await ensureColumn('users', 'last_active_at', 'TEXT');
-
-  await ensureColumn('rides', 'passenger_id', 'INTEGER');
-  await ensureColumn('rides', 'dropoff_city', 'TEXT');
-  await ensureColumn('rides', 'distance_km', 'REAL');
-  await ensureColumn('rides', 'tracking_token_hash', 'TEXT');
-  await ensureColumn('rides', 'cancelled_by', 'TEXT');
-  await ensureColumn('rides', 'last_lat', 'REAL');
-  await ensureColumn('rides', 'last_lng', 'REAL');
-  await ensureColumn('rides', 'last_location_at', 'TEXT');
-  await ensureColumn('rides', 'accepted_at', 'TEXT');
-  await ensureColumn('rides', 'completed_at', 'TEXT');
-  await ensureColumn('rides', 'driver_phone', 'TEXT');
-  await ensureColumn('rides', 'pickup_lat', 'REAL');
-  await ensureColumn('rides', 'pickup_lng', 'REAL');
-  await ensureColumn('rides', 'dropoff_lat', 'REAL');
-  await ensureColumn('rides', 'dropoff_lng', 'REAL');
-  await ensureColumn('rides', 'rating', 'INTEGER');
-  await ensureColumn('rides', 'rating_comment', 'TEXT');
-  // Locate-each-other fields
-  await ensureColumn('rides', 'pickup_notes', 'TEXT');
-  await ensureColumn('rides', 'pin_code', 'TEXT');
-  await ensureColumn('rides', 'pin_attempts', 'INTEGER NOT NULL DEFAULT 0');
-  await ensureColumn('rides', 'arrived_at', 'TEXT');
-  await ensureColumn('rides', 'started_at', 'TEXT');
-  await ensureColumn('rides', 'location_accuracy', 'REAL');
-  await ensureColumn('rides', 'location_heading', 'REAL');
-  await ensureColumn('rides', 'location_speed', 'REAL');
-
-  await dbExec('CREATE INDEX IF NOT EXISTS idx_rides_status ON rides(status)');
-  await dbExec('CREATE INDEX IF NOT EXISTS idx_rides_driver ON rides(driver_id)');
-  await dbExec('CREATE INDEX IF NOT EXISTS idx_rides_passenger ON rides(passenger_id)');
-  await dbExec('CREATE INDEX IF NOT EXISTS idx_rides_phone ON rides(phone)');
-  await dbExec('CREATE UNIQUE INDEX IF NOT EXISTS idx_rides_tracking ON rides(tracking_token_hash)');
-}
+// Database access lives in ./store so the same routes run on SQLite locally
+// and on Postgres (Supabase / managed PG) in production.
 
 function haversineKm(lat1, lon1, lat2, lon2) {
   if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return null;
@@ -273,7 +138,9 @@ function makePickupPin() {
 }
 
 async function seedDemoData() {
-  if (process.env.NODE_ENV === 'test') return;
+  // Demo accounts have a published password. Never seed them on a public
+  // deployment unless explicitly asked to.
+  if (process.env.NODE_ENV === 'test' || (isProduction && process.env.SEED_DEMO_DATA !== 'true')) return;
 
   const defaultPasswordHash = await bcrypt.hash('password123', 10);
 
@@ -373,7 +240,7 @@ async function seedDemoData() {
     if (!exists) {
       await dbRun(
         `INSERT INTO users (name, phone, password, role, city, vehicle_info, verified, is_online, stage, rating, total_trips, current_lat, current_lng, last_active_at)
-         VALUES (?, ?, ?, 'driver', ?, ?, 1, 1, ?, ?, ?, ?, ?, datetime('now'))`,
+         VALUES (?, ?, ?, 'driver', ?, ?, 1, 1, ?, ?, ?, ?, ?, ${SQL.now})`,
         [driver.name, driver.phone, defaultPasswordHash, driver.city, driver.vehicle_info, driver.stage, driver.rating, driver.total_trips, driver.lat, driver.lng]
       );
     } else {
@@ -472,6 +339,13 @@ function newTrackingToken() {
 
 function firstName(name) {
   return String(name || '').trim().split(/\s+/)[0] || 'Passenger';
+}
+
+// SQLite gives 'YYYY-MM-DD HH:MM:SS'; Postgres gives an ISO string with Z.
+function parseDbTime(value) {
+  if (!value) return 0;
+  const text = String(value);
+  return new Date(/Z$|\+/.test(text) ? text : `${text}Z`).getTime();
 }
 
 /* ------------------------------------------------------------------------- */
@@ -726,7 +600,7 @@ app.get('/api/riders/nearby', wrap(async (req, res) => {
        AND current_lng IS NOT NULL
        AND current_lat BETWEEN -90 AND 90
        AND current_lng BETWEEN -180 AND 180
-       AND last_active_at > datetime('now', '-20 minutes')
+       AND last_active_at > ${SQL.minutesAgo(20)}
        AND (city = ? OR city IS NULL)`,
     [validCity],
   );
@@ -752,7 +626,7 @@ app.get('/api/riders/nearby', wrap(async (req, res) => {
         eta_minutes: eta,
         eta_text: eta <= 1 ? 'under a minute' : `${eta} min`,
         last_seen_seconds: driver.last_active_at
-          ? Math.max(0, Math.round((Date.now() - new Date(`${driver.last_active_at}Z`).getTime()) / 1000))
+          ? Math.max(0, Math.round((Date.now() - parseDbTime(driver.last_active_at)) / 1000))
           : null,
       };
     })
@@ -777,6 +651,72 @@ app.post('/api/fare-estimate', wrap((req, res) => {
     currency: 'UGX',
     eta: `${Math.max(5, Math.round(distanceKm * 3))}-${Math.max(10, Math.round(distanceKm * 5))} mins`,
   });
+}));
+
+/* ------------------------------------------------------------------------- */
+/* Road geometry (real streets, cached)                                      */
+/* ------------------------------------------------------------------------- */
+
+const ROUTE_CACHE = new Map();
+const ROUTE_TTL_MS = 12 * 60 * 60 * 1000;
+const ROUTING_BASE = process.env.ROUTING_URL || 'https://router.project-osrm.org/route/v1/driving';
+let lastRouteCall = 0;
+
+/**
+ * Real streets instead of a straight dashed line. The public OSRM demo is
+ * fair-use only, so we cache by coord pair and never call faster than 1/s.
+ * Set ROUTING_URL to a self-hosted OSRM for production traffic.
+ */
+async function roadRoute(from, to) {
+  const key = [from.lat, from.lng, to.lat, to.lng].map((value) => Number(value).toFixed(5)).join(',');
+  const hit = ROUTE_CACHE.get(key);
+  if (hit && Date.now() - hit.at < ROUTE_TTL_MS) return hit.data;
+
+  const wait = 1100 - (Date.now() - lastRouteCall);
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  lastRouteCall = Date.now();
+
+  try {
+    const url = `${ROUTING_BASE}/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(7000),
+      headers: { 'User-Agent': 'PearlBoda/1.0 (open-source boda dispatcher)' },
+    });
+    if (!response.ok) throw new Error(`routing HTTP ${response.status}`);
+    const payload = await response.json();
+    const route = payload.routes?.[0];
+    if (!route?.geometry?.coordinates) throw new Error('no route returned');
+    const result = {
+      distance_km: Math.round(route.distance / 100) / 10,
+      eta_minutes: Math.max(1, Math.round(route.duration / 60)),
+      coordinates: route.geometry.coordinates.map(([lng, lat]) => [Number(lat.toFixed(6)), Number(lng.toFixed(6))]),
+      source: 'osrm',
+    };
+    if (ROUTE_CACHE.size > 500) ROUTE_CACHE.delete(ROUTE_CACHE.keys().next().value);
+    ROUTE_CACHE.set(key, { at: Date.now(), data: result });
+    return result;
+  } catch {
+    // A routing outage must not break booking: fall back to the local factor.
+    const km = roadDistanceKm(from.lat, from.lng, to.lat, to.lng);
+    return {
+      distance_km: km,
+      eta_minutes: etaMinutes(km),
+      coordinates: [[from.lat, from.lng], [to.lat, to.lng]],
+      source: 'estimate',
+    };
+  }
+}
+
+app.get('/api/route', wrap(async (req, res) => {
+  const fromLat = Number(req.query.from_lat);
+  const fromLng = Number(req.query.from_lng);
+  const toLat = Number(req.query.to_lat);
+  const toLng = Number(req.query.to_lng);
+  if (!isFiniteLat(fromLat) || !isFiniteLng(fromLng) || !isFiniteLat(toLat) || !isFiniteLng(toLng)) {
+    return res.status(400).json({ error: 'Provide valid from_lat, from_lng, to_lat and to_lng' });
+  }
+  const result = await roadRoute({ lat: fromLat, lng: fromLng }, { lat: toLat, lng: toLng });
+  return res.json(result);
 }));
 
 /* ------------------------------------------------------------------------- */
@@ -889,7 +829,7 @@ app.post('/api/rides', rideLimiter, optionalAuth, wrap(async (req, res) => {
   if (!account) {
     const recent = await dbGet(
       `SELECT COUNT(*) AS count FROM rides
-       WHERE phone = ? AND created_at > datetime('now', '-10 minutes')`,
+       WHERE phone = ? AND created_at > ${SQL.minutesAgo(10)}`,
       [phone],
     );
     if (recent?.count >= 3) {
@@ -1051,13 +991,13 @@ app.post('/api/rides/:id/accept', authenticateToken, requireRole('driver'), wrap
      SET driver_name = ?, driver_phone = ?, driver_id = ?, status = 'accepted', accepted_at = ?,
          last_lat = COALESCE(?, last_lat),
          last_lng = COALESCE(?, last_lng),
-         last_location_at = CASE WHEN ? IS NULL THEN last_location_at ELSE ? END
+         last_location_at = COALESCE(?, last_location_at)
      WHERE id = ? AND status = 'pending'
        AND NOT EXISTS (
          SELECT 1 FROM rides AS other
          WHERE other.driver_id = ? AND other.status IN ('accepted', 'in_progress')
        )`,
-    [driver.name, driver.phone, driver.id, acceptedAt, seedLat, seedLng, seedLat, acceptedAt, ride.id, driver.id],
+    [driver.name, driver.phone, driver.id, acceptedAt, seedLat, seedLng, seedLat == null ? null : acceptedAt, ride.id, driver.id],
   );
 
   if (!result.changes) {
@@ -1189,7 +1129,7 @@ app.post('/api/rides/:id/location', authenticateToken, requireRole('driver'), lo
 
   // Keep the rider's own fix fresh so the next nearby search is real.
   await dbRun(
-    "UPDATE users SET current_lat = ?, current_lng = ?, last_active_at = datetime('now') WHERE id = ?",
+    `UPDATE users SET current_lat = ?, current_lng = ?, last_active_at = ${SQL.now} WHERE id = ?`,
     [latitude, longitude, req.user.id],
   );
 
@@ -1247,7 +1187,7 @@ app.get('/api/driver/me', authenticateToken, requireRole('driver'), wrap(async (
   );
   const today = await dbGet(
     `SELECT COUNT(*) AS completed FROM rides
-     WHERE driver_id = ? AND status = 'completed' AND date(completed_at) = date('now')`,
+     WHERE driver_id = ? AND status = 'completed' AND ${SQL.dateNow}`,
     [driver.id],
   );
 
@@ -1282,14 +1222,14 @@ app.patch('/api/driver/status', authenticateToken, requireRole('driver'), wrap(a
     await dbRun(
       `UPDATE users
        SET is_online = ?, current_lat = ?, current_lng = ?,
-           stage = COALESCE(?, stage), last_active_at = datetime('now')
+           stage = COALESCE(?, stage), last_active_at = ${SQL.now}
        WHERE id = ?`,
       [isOnline, lat, lng, stage, req.user.id]
     );
   } else {
     await dbRun(
       `UPDATE users
-       SET is_online = ?, stage = COALESCE(?, stage), last_active_at = datetime('now')
+       SET is_online = ?, stage = COALESCE(?, stage), last_active_at = ${SQL.now}
        WHERE id = ?`,
       [isOnline, stage, req.user.id]
     );
@@ -1331,14 +1271,14 @@ app.get('/api/driver/earnings', authenticateToken, requireRole('driver'), wrap(a
   const today = await dbGet(
     `SELECT COUNT(*) AS rides, COALESCE(SUM(fare_estimate), 0) AS earnings
      FROM rides
-     WHERE driver_id = ? AND status = 'completed' AND date(completed_at) = date('now')`,
+     WHERE driver_id = ? AND status = 'completed' AND ${SQL.dateNow}`,
     [driverId]
   );
 
   const week = await dbGet(
     `SELECT COUNT(*) AS rides, COALESCE(SUM(fare_estimate), 0) AS earnings
      FROM rides
-     WHERE driver_id = ? AND status = 'completed' AND completed_at >= datetime('now', '-7 days')`,
+     WHERE driver_id = ? AND status = 'completed' AND completed_at >= ${SQL.daysAgo(7)}`,
     [driverId]
   );
 
@@ -1458,6 +1398,9 @@ app.use((error, _req, res, _next) => {
 
 const server = http.createServer(app);
 const io = new Server(server, {
+  // On Vercel the function lives under /api, so the client connects to
+  // /api/socket.io. Locally it stays at /socket.io behind the Vite proxy.
+  path: process.env.SOCKET_PATH || '/socket.io',
   cors: { origin: allowedOrigins, methods: ['GET', 'POST'] },
   maxHttpBufferSize: 1e5,
 });
@@ -1521,9 +1464,28 @@ io.on('connection', (socket) => {
 /* Lifecycle                                                                 */
 /* ------------------------------------------------------------------------- */
 
+let prepared = null;
+
+/** Idempotent bootstrap used by both `npm start` and the Vercel function. */
+async function prepare() {
+  if (!prepared) {
+    prepared = (async () => {
+      await store.initDb();
+      if (store.backend === 'postgres' && process.env.SOCKET_ADAPTER !== 'off') {
+        // Vercel can put two riders on different function instances. The
+        // Postgres adapter relays room broadcasts between those instances.
+        const { createAdapter } = require('@socket.io/postgres-adapter');
+        io.adapter(createAdapter(store.pool));
+      }
+      await seedDemoData();
+      return server;
+    })();
+  }
+  return prepared;
+}
+
 async function start(port = PORT) {
-  await initDb();
-  await seedDemoData();
+  await prepare();
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, () => {
@@ -1539,7 +1501,7 @@ async function start(port = PORT) {
 
 async function close() {
   await new Promise((resolve) => io.close(resolve));
-  await new Promise((resolve) => db.close(resolve));
+  await store.close();
 }
 
 async function shutdown(signal) {
@@ -1564,7 +1526,8 @@ module.exports = {
   app,
   server,
   io,
-  db,
+  store,
+  prepare,
   start,
   close,
   CITIES,

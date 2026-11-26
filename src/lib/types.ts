@@ -144,6 +144,13 @@ export interface CreatedRide {
   message: string;
 }
 
+export interface RoadRoute {
+  distance_km: number;
+  eta_minutes: number;
+  coordinates: [number, number][];
+  source: 'osrm' | 'estimate';
+}
+
 export interface FareEstimate {
   estimate: number;
   currency: string;

@@ -20,6 +20,8 @@ export function useRideTracking(token: string): RideTracking {
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const rideId = ride?.id ?? null;
+  const rideIdRef = useRef<number | null>(null);
+  useEffect(() => { rideIdRef.current = rideId; }, [rideId]);
 
   const load = useCallback(async () => {
     try {
@@ -59,7 +61,13 @@ export function useRideTracking(token: string): RideTracking {
     const socket = createRideSocket({ rideToken: token });
     socketRef.current = socket;
 
-    socket.on('connect', () => setConnected(true));
+    socket.on('connect', () => {
+      setConnected(true);
+      // Vercel closes WebSockets at max duration. After a reconnect we must
+      // rejoin the ride room or live GPS updates silently stop arriving.
+      const id = rideIdRef.current;
+      if (id != null) socket.emit('join_ride', { rideId: id });
+    });
     socket.on('disconnect', () => setConnected(false));
     socket.on('connect_error', () => setConnected(false));
 

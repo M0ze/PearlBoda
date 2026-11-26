@@ -105,11 +105,9 @@ legacy/              archived pre-React version (kept for reference, not built)
 
 - **Map:** Leaflet + OpenStreetMap tiles (free, no key). Turn-by-turn is handed to Google
   Maps via deep links.
-- **Frontend:** Netlify (static, free tier) or any static host.
-- **API:** any Node 20+ host with a persistent disk (Fly.io, a €4 VPS, Railway). Netlify
-  *cannot* run this API — it needs a long-lived WebSocket server and a writable database.
-- **Database:** SQLite in development and single-instance pilots. Move to Postgres before
-  running multiple API instances.
+- **Frontend:** Vercel (Vite build, SPA rewrites) or Netlify static.
+- **API:** `api/index.js` on Vercel Fluid compute (REST + Socket.IO), or any Node 20+ host.
+- **Database:** Postgres via `DATABASE_URL` in production; SQLite for local dev only.
 
 In development Vite proxies `/api` and `/socket.io` to `localhost:3000`, so no CORS or
 environment variables are needed.
@@ -157,7 +155,11 @@ API (`server/.env`):
 | `NODE_ENV` | `development` | `production` enforces the JWT secret rule |
 | `JWT_SECRET` | — | **Required in production**, 32+ characters (`openssl rand -base64 48`) |
 | `CORS_ORIGIN` | localhost dev origins | Comma-separated frontend origins |
-| `DATABASE_PATH` | `server/db/rides.db` | SQLite file; put it on a persistent volume |
+| `DATABASE_PATH` | `server/db/rides.db` | SQLite file (local only) |
+| `DATABASE_URL` | — | Postgres connection string; switches the API to Postgres |
+| `SOCKET_PATH` | `/socket.io` | Socket.IO path; use `/api/socket.io` on Vercel |
+| `ROUTING_URL` | public OSRM demo | Self-hosted OSRM base URL for road distances |
+| `SEED_DEMO_DATA` | unset | Set `true` only if you deliberately want demo accounts in production |
 | `FARE_BASE`, `FARE_PER_KM` | `2500`, `1200` | Fare estimate formula in UGX |
 | `REQUIRE_VERIFIED_DRIVERS` | `false` | Set `true` once you have manually verified riders |
 
@@ -178,47 +180,34 @@ cannot accept a ride.
 
 ---
 
-## Deploying
+## Deploying (Vercel + Postgres)
 
-### 1. Frontend on Netlify
+The full analysis, env var list and rollout phases are in
+[docs/VERCEL-DEPLOYMENT.md](./docs/VERCEL-DEPLOYMENT.md). Short version:
 
-1. Push the repository to GitHub.
-2. Netlify → **Add new site → Import from Git**. Build command `npm run build`, publish
-   directory `dist` (already in [`netlify.toml`](./netlify.toml)).
-3. Add the environment variable `VITE_API_URL` with your API origin (e.g.
-   `https://pearlboda-api.fly.dev`).
-4. Deploy. `netlify.toml` also sets the SPA fallback, security headers and asset caching.
+1. Create a Postgres database (Supabase works on the free tier). Run
+   [`server/schema.postgres.sql`](./server/schema.postgres.sql) in its SQL editor.
+2. Import `M0ze/PearlBoda` into Vercel. `vercel.json` sets the Vite build, SPA
+   rewrites, headers and a 300 s function duration.
+3. Set `DATABASE_URL`, `JWT_SECRET` (32+ chars), `CORS_ORIGIN` (exact site
+   origin), `SOCKET_PATH=/api/socket.io`. Do **not** set `SEED_DEMO_DATA`.
+4. `curl https://<your-domain>/api/health` should return `{"status":"ok"}`.
+   Book a ride, accept it as a rider, share the PIN, complete it.
 
-### 2. API
+Vercel Functions now support WebSockets on all plans (Fluid compute), so the
+REST API and Socket.IO both run from `api/index.js`. The Socket.IO Postgres
+adapter relays room events between instances, and clients rejoin their ride
+room after Vercel closes a socket at max duration.
 
-Any Node 20+ host with a disk. A small VPS or Fly.io machine is enough for a pilot:
+SQLite is still the zero-setup local backend (`npm --prefix server start`) and
+for single-instance pilots with a persistent disk. It is not used on Vercel —
+the serverless filesystem is ephemeral and `api/index.js` refuses to boot
+without `DATABASE_URL`.
 
-```bash
-cd server
-NODE_ENV=production \
-JWT_SECRET="$(openssl rand -base64 48)" \
-CORS_ORIGIN="https://your-site.netlify.app" \
-DATABASE_PATH=/data/rides.db \
-npm start
-```
-
-Set `CORS_ORIGIN` to the exact Netlify origin (scheme + host, no trailing slash). Put the
-SQLite file on a mounted volume — ephemeral free tiers will silently wipe your rides.
-
-> **Free-tier trap:** Netlify Functions, Vercel and Render free web services either cannot
-> hold a WebSocket or lose the filesystem on restart. Do not deploy this API to them
-> without moving to Postgres and a persistent host.
-
-### 3. Domain and install
-
-- A `*.netlify.app` URL is fine for the pilot. For a free open-source project, `js.org` and
-  `is-a.dev` subdomains are free; a `.ug` domain is the strongest trust signal once there is
-  revenue.
-- PWA install requires HTTPS (Netlify provides it), a manifest, a service worker and
-  192/512px icons — all included. On Android Chrome, an **Install** button appears in the
-  header when the browser offers it; on iOS use Safari → Share → *Add to Home Screen*.
-- After deploying, run Lighthouse against the real URL on a throttled connection and test
-  install + offline on a cheap Android device.
+An alternative for a self-hosted pilot remains: frontend on Netlify/Vercel,
+API on any Node 20+ host with a persistent volume (Fly.io, small VPS). The
+old "Vercel cannot run this API" warning was correct for pre-2026 Vercel but
+is no longer true.
 
 ---
 
@@ -317,7 +306,7 @@ Operational basics that are not code and matter more than the code:
 ## Roadmap
 
 - [ ] Map picker (Leaflet + OpenStreetMap) and landmark autocomplete
-- [ ] Postgres + migrations for multi-instance deploys
+- [x] Postgres + migrations for multi-instance deploys (see docs/VERCEL-DEPLOYMENT.md)
 - [ ] Rider verification workflow and job for pending riders
 - [ ] Ride PIN at start, SOS, live trip sharing with a trusted contact
 - [ ] Push notifications and offline request queue

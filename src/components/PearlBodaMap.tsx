@@ -17,6 +17,10 @@ export interface PearlBodaMapProps {
   destination: LocationPoint | null;
   nearbyRiders?: NearbyRider[];
   activeDriverLocation?: { lat: number; lng: number; name?: string } | null;
+  /** Real road geometry from /api/route; replaces the straight dashed line. */
+  route?: { coordinates: [number, number][] } | null;
+  /** Approximate pickup area shown to riders before they accept. */
+  pickupArea?: { lat: number; lng: number; radius_m?: number } | null;
   selectionMode?: 'pickup' | 'destination' | null;
   onSelectLocation?: (point: LocationPoint, mode: 'pickup' | 'destination') => void;
   onRouteCalculated?: (distanceKm: number, etaMinutes: number) => void;
@@ -63,6 +67,8 @@ export function PearlBodaMap({
   destination,
   nearbyRiders = [],
   activeDriverLocation,
+  route = null,
+  pickupArea = null,
   selectionMode = null,
   onSelectLocation,
   onRouteCalculated,
@@ -152,12 +158,24 @@ export function PearlBodaMap({
       points.push([destination.lat, destination.lng]);
     }
 
+    if (pickupArea) {
+      L.circle([pickupArea.lat, pickupArea.lng], {
+        radius: pickupArea.radius_m ?? 250,
+        color: '#facc15',
+        weight: 1.5,
+        fillOpacity: 0.12,
+      }).addTo(layers).bindTooltip('Approximate pickup area');
+    }
+
     if (pickup && destination) {
-      L.polyline([[pickup.lat, pickup.lng], [destination.lat, destination.lng]], {
+      const line: L.LatLngExpression[] = route?.coordinates?.length
+        ? route.coordinates
+        : [[pickup.lat, pickup.lng], [destination.lat, destination.lng]];
+      L.polyline(line, {
         color: '#a78bfa',
-        weight: 4,
-        opacity: 0.7,
-        dashArray: '1 9',
+        weight: route?.coordinates?.length ? 5 : 4,
+        opacity: route?.coordinates?.length ? 0.85 : 0.7,
+        dashArray: route?.coordinates?.length ? undefined : '1 9',
         lineCap: 'round',
       }).addTo(layers);
     }
@@ -195,7 +213,7 @@ export function PearlBodaMap({
         map.fitBounds(L.latLngBounds(points), { padding: [28, 28], maxZoom: 16 });
       }
     }
-  }, [pickup, destination, nearbyRiders, activeDriverLocation]);
+  }, [pickup, destination, nearbyRiders, activeDriverLocation, route, pickupArea]);
 
   // Tell the booking form how far the trip is.
   useEffect(() => {

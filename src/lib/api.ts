@@ -10,6 +10,7 @@ import type {
   NearbyRider,
   NearbyRidersResponse,
   Ride,
+  RoadRoute,
   Session,
 } from './types';
 
@@ -121,6 +122,16 @@ export const api = {
   },
 
   contactInfo: () => request<ContactInfo>('/api/contact'),
+
+  roadRoute: (from: { lat: number; lng: number }, to: { lat: number; lng: number }) => {
+    const params = new URLSearchParams({
+      from_lat: String(from.lat),
+      from_lng: String(from.lng),
+      to_lat: String(to.lat),
+      to_lng: String(to.lng),
+    });
+    return request<RoadRoute>(`/api/route?${params.toString()}`);
+  },
 
   estimateFare: (distanceKm: number) =>
     request<FareEstimate>('/api/fare-estimate', { method: 'POST', body: { distanceKm } }),
