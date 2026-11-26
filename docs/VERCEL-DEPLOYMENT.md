@@ -89,6 +89,18 @@ Why this shape:
 
 ---
 
+## 3b. Live deployment (done)
+
+- Site: https://pearlboda.vercel.app
+- Vercel project: `pearlboda` in `m0zes-projects`; production branch
+  `feature/init-nextjs`; Fluid compute enabled.
+- DB: Neon Postgres (`pearlboda`), schema applied from `server/schema.postgres.sql`.
+- Env values are kept outside the repo at `~/.config/pearlboda/deploy.env`.
+- Verified live: `/api/health` 200, `/api/cities` 200, `/api/riders/nearby` 200,
+  `/api/route` returns real OSRM geometry, PWA manifest/service worker 200,
+  and a real Socket.IO websocket at `/api/socket.io` connected and joined a
+  ride room (`{"connected":true,"ack":{"ok":true}}`).
+
 ## 4. Database design and improvements
 
 ### 4.1 Current model (now in `schema.postgres.sql`)

@@ -6,6 +6,8 @@
 
 **An open-source boda boda network for Uganda where riders keep the whole fare.**
 
+Live pilot: **https://pearlboda.vercel.app** (Vite PWA + Vercel Fluid API + Neon Postgres).
+
 PearlBoda connects passengers with independent riders in Kampala, Hoima and Fort Portal
 without taking a commission. It runs as an installable web app (PWA) and as a small,
 self-hostable API — so a stage, SACCO or city can run its own dispatch instead of renting
